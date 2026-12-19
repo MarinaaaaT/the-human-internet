@@ -1,0 +1,144 @@
+name: Screen map
+
+# Rebuilds the website's screen map (tools/screen-map) from the code, so it
+# never drifts from what's deployed.
+#
+#   pull_request       check: runs the extractor's tests and the extractor
+#                      itself, and fails if it meets a link it can't resolve.
+#   deployment_status  after each successful Vercel production deploy,
+#                      starts this workflow on main (below). The deploy
+#                      event itself runs on a bare commit, which the
+#                      github-pages environment (main only) won't accept.
+#   workflow_dispatch  publish: screenshots the live site with Playwright,
+#                      builds the map page, uploads it as the `screen-map`
+#                      artifact and, once GitHub Pages is on (the
+#                      SCREEN_MAP_PAGES variable), deploys it there.
+#
+# No secrets are used anywhere in this workflow, and none may be added: it
+# runs on pull requests, and this repo is public. Screenshots are of the
+# public site, signed out; /[photoId] uses the public example photo.
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "tools/screen-map/**"
+      - ".github/workflows/screen-map.yml"
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deploy events each get their own group: Vercel sends several per deploy
+# (and more for every preview), and one must never cancel another.
+concurrency:
+  group: screen-map-${{ github.event_name }}-${{ github.event_name == 'deployment_status' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  after-deploy:
+    # Vercel sends a deployment_status for every preview and every state
+    # too; only a successful production deploy publishes. A dispatch made
+    # with GITHUB_TOKEN is the one kind of event that token may start.
+    if: >-
+      github.event_name == 'deployment_status' &&
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production' &&
+      github.repository == 'MarinaaaaT/the-human-internet'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run screen-map.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  check:
+    if: github.event_name != 'deployment_status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/screen-map/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm --prefix tools/screen-map ci --ignore-scripts
+      - run: pip install -r tools/screen-map/requirements.txt
+      - name: Extractor tests
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # The test that pins the real site's links runs only when a pull
+          # request changes the extractor itself. A pull request that only
+          # adds a page must not need a hand edit: the map follows the code.
+          if [ "$EVENT" != pull_request ] || git diff --quiet "origin/$BASE_REF...HEAD" -- tools/screen-map; then
+            export SCREEN_MAP_SKIP_PIN=1
+          fi
+          node --test tools/screen-map/test/*.test.mjs
+      - name: Extract the map
+        run: python tools/screen-map/build.py --check
+
+  publish:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'MarinaaaaT/the-human-internet'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/screen-map/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm --prefix tools/screen-map ci --ignore-scripts
+      - run: npx --prefix tools/screen-map playwright install --with-deps chromium
+      - run: pip install -r tools/screen-map/requirements.txt
+      - name: Extract the map
+        run: python tools/screen-map/build.py --out "$RUNNER_TEMP/screen-map"
+      - name: Screenshot the live site
+        run: node tools/screen-map/snapshot-web.mjs "$RUNNER_TEMP/screen-map/screen-map.json" "$RUNNER_TEMP/web-screens"
+      - name: Build the map
+        run: python tools/screen-map/build.py --screens "$RUNNER_TEMP/web-screens" --out "$RUNNER_TEMP/screen-map"
+      - name: Upload the map
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-map
+          path: ${{ runner.temp }}/screen-map
+          retention-days: 90
+      - name: Upload for GitHub Pages
+        if: vars.SCREEN_MAP_PAGES == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/screen-map
+
+  deploy:
+    needs: publish
+    if: vars.SCREEN_MAP_PAGES == 'true' && github.ref == 'refs/heads/main' && github.repository == 'MarinaaaaT/the-human-internet'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

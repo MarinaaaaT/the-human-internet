@@ -1,0 +1,10 @@
+{
+  "name": "screen-map-tools",
+  "private": true,
+  "description": "Screenshots for tools/screen-map. Kept apart from the site's own dependencies.",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.57.0",
+    "yaml": "2.8.1"
+  }
+}

@@ -1,0 +1,141 @@
+# Hand-written facts about the website's screen map: what the extractor
+# can't read from the code. `build.py` merges this into screen-map.json and
+# warns about any entry that names a page or link that no longer exists.
+#
+# Keys are screen ids: the route with slashes as hyphens ("/" is home,
+# "/about/verification" is about-verification, "/[photoId]" is photoId).
+# External destinations are ext-<host> (ext-apps-apple-com), and the
+# app's custom scheme is ios-app.
+#
+# Per screen, all optional:
+#   name, group, note, states, flags   as in the iOS notes
+#   same_as    The same screen on other platforms: {ios: "TypeName", android: "ComposableName"}.
+#   parent     Where to draw it when several pages link to it.
+#   order      The order to draw its children in.
+#   shot_note  A caveat shown beside its screenshot.
+#   shot_path  The URL path to screenshot, for a route with a [param].
+#   no_screenshot  Why it has none.
+#
+# Top-level:
+#   hrefs      Values for link expressions the extractor can't resolve by
+#              itself, keyed by the expression's exact text. A value is a
+#              URL, a path, or "external:<Name>" for a destination that
+#              varies (one node, named <Name>).
+#   global     Declarations whose links are on every page (the header). They
+#              are listed in each page's panel but not drawn as arrows.
+#   links      `match` / `add`, as in the iOS notes.
+
+hrefs:
+  "appDeepLink(photo, photoId)": thehumaninternet://photo/{id}
+  "spec.profileUrl(handle)": "external:Social profiles"
+
+global: [SiteHeader, NAV_LINKS]
+
+screens:
+  home:
+    name: Home
+    group: Marketing
+    order: [about, photoId, about-verification]
+    note: The landing page. Hero, how it works in three steps, the App Store badge.
+
+  about:
+    name: About
+    group: About
+
+  about-verification:
+    name: How verification works
+    group: About
+    note: Sections for humanity, identity and privacy, linked to by anchor from the home page's steps.
+
+  about-privacy-policy:
+    name: Privacy policy
+    group: About
+
+  photoId:
+    name: Verification page
+    group: Verification
+    parent: home
+    same_as: {ios: PhotoVerificationView}
+    shot_path: /TVyPwW7Q
+    shot_note: Shows the real example photo the home page links to (/TVyPwW7Q).
+    note: What every shared link opens, signed out. Resolves an 8-character short code or a photo UUID. Public vs Humans Only is decided on the server.
+    states:
+      - Public photo, with the frosted proof on tap
+      - Humans Only (no photo, no username)
+      - Demo account disclaimer
+      - Not found (not-found.tsx)
+    flags: [neue_font]
+
+  photoId-download:
+    name: Download photo
+    group: Verification
+    note: Route handler. Serves the stored file, manifest and all.
+
+  photoId-report:
+    name: Report photo
+    group: Verification
+    note: Route handler. The Report this photo dialog posts its reason here.
+
+  styleguide:
+    name: Styleguide
+    group: Internal
+    note: The living styleguide. Not linked from anywhere; open it by URL.
+
+  ios-app:
+    name: Opens the iOS app
+    group: Elsewhere
+    same_as: {ios: RootView}
+    note: thehumaninternet://photo/{id}, the app's custom scheme. Only works where the app is installed.
+
+  ext-apps-apple-com:
+    name: App Store
+    group: Elsewhere
+
+  ext-social-profiles:
+    name: Social profiles
+    group: Elsewhere
+    note: The owner's handles (Instagram, X, TikTok, YouTube, LinkedIn, GitHub, Reddit, Facebook), when they're verified and public.
+
+  ext-discord-gg:
+    name: Discord
+    group: Elsewhere
+
+  ext-thehumaninternet-featurebase-app:
+    name: Featurebase (roadmap, feedback)
+    group: Elsewhere
+
+  ext-stripe-com:
+    name: Stripe privacy policy
+    group: Elsewhere
+
+  ext-email:
+    name: Email
+    group: Elsewhere
+
+  ext-developer-apple-com:
+    name: Apple App Attest docs
+    group: Elsewhere
+
+  ext-support-apple-com:
+    name: Apple Face ID docs
+    group: Elsewhere
+
+  ext-contentauthenticity-org:
+    name: Content Authenticity Initiative
+    group: Elsewhere
+
+  ext-the-human-internet-com:
+    name: the-human-internet.com
+    group: Elsewhere
+
+links:
+  - add:
+      from: home
+      to: styleguide
+      kind: url
+      condition: Typed in directly; nothing links here
+  - add:
+      from: home
+      to: photoId
+      kind: deeplink
+      trigger: A shared link, the-human-internet.com/{code}
