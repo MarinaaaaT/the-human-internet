@@ -93,7 +93,10 @@ jobs:
   publish:
     needs: check
     if: github.event_name == 'workflow_dispatch' && github.repository == 'MarinaaaaT/the-human-internet'
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: Playwright only installs Chromium on Ubuntu
+    # releases it supports, and ubuntu-latest moved to 26.04 before it did.
+    # Move this forward with a Playwright bump that lists the newer release.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
